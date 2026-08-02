@@ -40,8 +40,13 @@ let connectingHost = null;
 let connectTimer = null;
 let reconnectTimer = null;
 let bonjour = null;
+let discoveryBrowsers = [];
+let lastDiscoveryRefresh = 0;
 let lastRemoteActivity = 0;
 let lastConnectAttempt = 0;
+let connectedOnce = false;
+let disconnectedSince = 0;
+let supervisorRestarting = false;
 let observedClient = null;
 let textSending = false;
 let imeState = {};
@@ -52,6 +57,11 @@ let imeTypingSessionUntil = 0;
 const CONNECTION_TIMEOUT_MS = 15_000;
 const STALE_CONNECTION_MS = 25_000;
 const RETRY_INTERVAL_MS = 15_000;
+const DISCOVERY_REFRESH_MS = 30_000;
+const configuredSelfHealRestartMs = Number(process.env.SELF_HEAL_RESTART_MS ?? 120_000);
+const SELF_HEAL_RESTART_MS = Number.isFinite(configuredSelfHealRestartMs)
+  ? Math.max(0, configuredSelfHealRestartMs)
+  : 120_000;
 
 function publicState() {
   return {
@@ -109,6 +119,31 @@ function discover(service) {
   if (credentials) void connect(host, false);
 }
 
+function startDiscoveryBrowsers() {
+  if (!bonjour || process.env.CHROMECAST_HOST) return;
+
+  for (const browser of discoveryBrowsers) {
+    browser.stop();
+    browser.removeAllListeners();
+  }
+  discoveryBrowsers = [];
+  lastDiscoveryRefresh = Date.now();
+
+  for (const type of ['androidtvremote2', 'googlecast']) {
+    const browser = bonjour.find({ type }, discover);
+    // bonjour-service does not update a cached service when only its A record
+    // changes. Recreating these browsers periodically gives us a fresh cache.
+    browser.on('srv-update', discover);
+    discoveryBrowsers.push(browser);
+  }
+}
+
+function refreshDiscovery() {
+  if (process.env.CHROMECAST_HOST) return;
+  console.info('Refreshing Chromecast discovery');
+  startDiscoveryBrowsers();
+}
+
 function teardownRemote() {
   const oldRemote = remote;
   remote = null;
@@ -142,6 +177,7 @@ function scheduleReconnect(reason, delay = 1_000) {
   if (!credentials || !state.device || reconnectTimer) return;
 
   console.info(`Scheduling Chromecast reconnect: ${reason}`);
+  if (connectedOnce && !disconnectedSince) disconnectedSince = Date.now();
   state.phase = 'connecting';
   state.error = null;
   connectingHost = null;
@@ -230,6 +266,8 @@ async function connect(host, pairing, force = false) {
       state.phase = 'connected';
       state.error = null;
       connectingHost = null;
+      connectedOnce = true;
+      disconnectedSince = 0;
       clearTimeout(connectTimer);
       observeRemoteClient(currentRemote);
       credentials = { cert: currentRemote.getCertificate() };
@@ -444,9 +482,7 @@ if (process.env.CHROMECAST_HOST) {
       state.error = 'Network discovery is unavailable. Run the server with access to mDNS/UDP 5353.';
     }
   });
-  for (const type of ['androidtvremote2', 'googlecast']) {
-    bonjour.find({ type }, discover);
-  }
+  startDiscoveryBrowsers();
 }
 
 const server = app.listen(port, '0.0.0.0', () => {
@@ -467,6 +503,34 @@ const watchdog = setInterval(() => {
   }
 
   if (
+    !process.env.CHROMECAST_HOST
+    && Date.now() - lastDiscoveryRefresh >= DISCOVERY_REFRESH_MS
+    && state.phase !== 'code'
+    && state.phase !== 'pairing'
+  ) {
+    refreshDiscovery();
+  }
+
+  if (
+    SELF_HEAL_RESTART_MS > 0
+    && connectedOnce
+    && disconnectedSince > 0
+    && Date.now() - disconnectedSince >= SELF_HEAL_RESTART_MS
+    && !supervisorRestarting
+  ) {
+    supervisorRestarting = true;
+    console.error(
+      `Chromecast recovery failed for ${Math.round(SELF_HEAL_RESTART_MS / 1000)} seconds; restarting Pocket Remote`,
+    );
+    process.exitCode = 1;
+    shutdown();
+    // A forced exit is the final guard against a dependency leaving an open
+    // socket or timer behind during its own failed reconnect attempt.
+    setTimeout(() => process.exit(1), 1_000);
+    return;
+  }
+
+  if (
     !reconnectTimer
     && state.phase !== 'code'
     && state.phase !== 'pairing'
@@ -480,6 +544,8 @@ function shutdown() {
   clearInterval(watchdog);
   clearTimeout(connectTimer);
   clearTimeout(reconnectTimer);
+  for (const browser of discoveryBrowsers) browser.stop();
+  discoveryBrowsers = [];
   bonjour?.destroy();
   teardownRemote();
   server.close();

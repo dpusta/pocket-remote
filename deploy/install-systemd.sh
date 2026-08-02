@@ -49,6 +49,7 @@ if ! sudo test -e "$ENV_PATH"; then
     'PORT=3000' \
     '# CHROMECAST_HOST=192.168.1.50' \
     '# CHROMECAST_NAME=Living Room TV' \
+    '# SELF_HEAL_RESTART_MS=120000' \
     | sudo tee "$ENV_PATH" >/dev/null
   sudo chmod 0644 "$ENV_PATH"
 fi

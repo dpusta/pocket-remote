@@ -10,6 +10,7 @@ services:
       PORT: ${PORT:-3000}
       CHROMECAST_HOST: ${CHROMECAST_HOST:-}
       CHROMECAST_NAME: ${CHROMECAST_NAME:-Google TV}
+      SELF_HEAL_RESTART_MS: ${SELF_HEAL_RESTART_MS:-120000}
     volumes:
       - pocket-remote-data:/app/data
 

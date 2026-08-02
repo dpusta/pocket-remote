@@ -24,6 +24,7 @@ Protocol debug logging is disabled by default because Android TV may echo text f
 - `PORT`: HTTP port, default `3000`
 - `CHROMECAST_HOST`: optional fixed Chromecast IP, bypassing mDNS discovery
 - `CHROMECAST_NAME`: optional display name used with `CHROMECAST_HOST`
+- `SELF_HEAL_RESTART_MS`: restart under Docker/systemd after this long without recovering a previously working connection; default `120000`, or `0` to disable
 
 ## Docker Compose
 
@@ -36,6 +37,8 @@ docker compose logs -f
 ```
 
 Open `http://<linux-host-ip>:3000`. Pairing credentials persist in the `pocket-remote-data` named volume.
+
+While disconnected, Pocket Remote refreshes mDNS discovery every 30 seconds so DHCP address changes are picked up. If a previously working connection still cannot recover for two minutes, the process exits and Compose's `restart: unless-stopped` starts it with completely fresh network state. It only does this once per outage, so a powered-off Chromecast does not cause a restart loop.
 
 To update or restart:
 
