@@ -1,0 +1,16 @@
+{
+  "name": "Pocket Remote",
+  "short_name": "Remote",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e8e7df",
+  "theme_color": "#171816",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

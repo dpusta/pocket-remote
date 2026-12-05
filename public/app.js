@@ -1,6 +1,5 @@
-const statusEl = document.querySelector('#status');
-const statusText = document.querySelector('#statusText');
 const scrim = document.querySelector('#scrim');
+const sheetEyebrow = document.querySelector('#sheetEyebrow');
 const sheetTitle = document.querySelector('#sheetTitle');
 const sheetBody = document.querySelector('#sheetBody');
 const actionButton = document.querySelector('#actionButton');
@@ -15,8 +14,32 @@ const keyboardText = document.querySelector('#keyboardText');
 const keyboardCancel = document.querySelector('#keyboardCancel');
 const keyboardReveal = document.querySelector('#keyboardReveal');
 
+const HOLD_DELAY_MS = 350;
+const REPEAT_INTERVAL_MS = 110;
+const SHORTCUT_MAP = Object.freeze({
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  Enter: 'enter',
+  Backspace: 'back',
+  Escape: 'back',
+  h: 'home',
+  H: 'home',
+  m: 'mute',
+  M: 'mute',
+  '+': 'volume_up',
+  '=': 'volume_up',
+  '-': 'volume_down',
+});
+
 let currentState = null;
-let toastTimer;
+let lastRenderedSignature = null;
+let previousPhase = null;
+let eventSource = null;
+let reconnectTimer = null;
+let toastTimer = null;
+let serverOffline = false;
 
 async function api(url, options = {}) {
   const response = await fetch(url, {
@@ -36,30 +59,48 @@ function showToast(message) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 2600);
 }
 
-function render(state) {
-  currentState = state;
-  const connected = state.phase === 'connected';
-  statusEl.classList.toggle('connected', connected);
-  statusText.textContent = connected ? (state.device?.name || 'Connected') : {
-    searching: 'Looking for TV',
-    found: state.device?.name || 'TV found',
-    pairing: 'Starting pairing',
-    code: 'Pairing',
-    connecting: 'Connecting',
-    error: 'Connection issue',
-  }[state.phase] || 'Offline';
-  keys.forEach((key) => { key.disabled = !connected; });
+function setControlsEnabled(enabled) {
+  for (const key of keys) key.disabled = !enabled;
+  keyboardButton.disabled = !enabled;
+}
 
-  scrim.hidden = connected;
+function renderOffline() {
+  serverOffline = true;
+  lastRenderedSignature = null;
+  setControlsEnabled(false);
+  scrim.hidden = false;
   actionButton.hidden = true;
   codeForm.hidden = true;
+  sheetEyebrow.textContent = 'OFFLINE';
+  sheetTitle.textContent = 'Server unreachable';
+  sheetBody.textContent = 'Reconnecting to Pocket Remote…';
+}
+
+function render(state) {
+  serverOffline = false;
+  const signature = JSON.stringify([state.phase, state.device?.name, state.error, state.paired]);
+  currentState = state;
+  if (signature === lastRenderedSignature) return;
+  lastRenderedSignature = signature;
+
+  const connected = state.phase === 'connected';
+  const enteredCodePhase = state.phase === 'code' && previousPhase !== 'code';
+  previousPhase = state.phase;
+
+  setControlsEnabled(connected);
+  scrim.hidden = connected;
+  actionButton.hidden = true;
+  codeForm.hidden = state.phase !== 'code';
+  sheetEyebrow.textContent = state.device?.name ? state.device.name.toUpperCase() : 'SETUP';
 
   if (state.phase === 'searching') {
     sheetTitle.textContent = 'Finding your TV';
     sheetBody.textContent = 'Keep this phone and the server on the same network as your Chromecast.';
   } else if (state.phase === 'found') {
     sheetTitle.textContent = state.paired ? 'Reconnect to your TV' : `Pair with ${state.device?.name || 'your TV'}`;
-    sheetBody.textContent = state.paired ? 'The saved connection needs to be started again.' : 'A pairing code will appear on your TV. You only need to do this once.';
+    sheetBody.textContent = state.paired
+      ? 'The saved connection needs to be started again.'
+      : 'A pairing code will appear on your TV. You only need to do this once.';
     actionButton.textContent = state.paired ? 'Reconnect' : 'Pair this TV';
     actionButton.hidden = false;
   } else if (state.phase === 'pairing' || state.phase === 'connecting') {
@@ -68,8 +109,9 @@ function render(state) {
   } else if (state.phase === 'code') {
     sheetTitle.textContent = 'Enter the TV code';
     sheetBody.textContent = `Type the code shown on ${state.device?.name || 'your TV'}.`;
-    codeForm.hidden = false;
-    setTimeout(() => pairCode.focus(), 80);
+    if (enteredCodePhase) {
+      setTimeout(() => pairCode.focus(), 80);
+    }
   } else if (state.phase === 'error') {
     sheetTitle.textContent = 'Could not connect';
     sheetBody.textContent = state.error || 'Check the Chromecast and try again.';
@@ -82,8 +124,63 @@ async function refresh() {
   try {
     render(await api('/api/status'));
   } catch {
-    statusEl.classList.remove('connected');
-    statusText.textContent = 'Server offline';
+    renderOffline();
+  }
+}
+
+function disconnectEvents() {
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  if (eventSource) {
+    eventSource.close();
+    eventSource = null;
+  }
+}
+
+function connectEvents() {
+  if (document.hidden || eventSource) return;
+
+  const source = new EventSource('/api/events');
+  eventSource = source;
+
+  source.addEventListener('status', (event) => {
+    try {
+      render(JSON.parse(event.data));
+    } catch {
+      // Ignore malformed status event
+    }
+  });
+
+  source.addEventListener('error', () => {
+    if (eventSource !== source) return;
+    if (source.readyState === EventSource.CLOSED) {
+      source.close();
+      eventSource = null;
+      renderOffline();
+      reconnectTimer = setTimeout(connectEvents, 2000);
+    } else if (!serverOffline) {
+      void refresh();
+    }
+  });
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    disconnectEvents();
+  } else {
+    connectEvents();
+  }
+});
+
+async function sendKey(key) {
+  if (navigator.vibrate) navigator.vibrate(10);
+  try {
+    await api('/api/key', { method: 'POST', body: JSON.stringify({ key }) });
+    return true;
+  } catch (error) {
+    showToast(error.message);
+    void refresh();
+    return false;
   }
 }
 
@@ -110,17 +207,61 @@ codeForm.addEventListener('submit', async (event) => {
   }
 });
 
-keys.forEach((button) => {
-  button.addEventListener('click', async () => {
-    if (navigator.vibrate) navigator.vibrate(10);
-    try {
-      await api('/api/key', { method: 'POST', body: JSON.stringify({ key: button.dataset.key }) });
-    } catch (error) {
-      showToast(error.message);
-      void refresh();
-    }
-  });
-});
+let activeRepeat = null;
+
+function stopRepeat() {
+  if (!activeRepeat) return;
+  clearTimeout(activeRepeat.delayTimer);
+  clearInterval(activeRepeat.intervalTimer);
+  activeRepeat.button.classList.remove('pressed');
+  activeRepeat = null;
+}
+
+for (const button of keys) {
+  const key = button.dataset.key;
+  if (button.dataset.repeat === 'true') {
+    button.addEventListener('pointerdown', (event) => {
+      if (button.disabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+      event.preventDefault();
+      stopRepeat();
+      button.classList.add('pressed');
+      button.setPointerCapture?.(event.pointerId);
+
+      let inFlight = true;
+      void sendKey(key).finally(() => { inFlight = false; });
+
+      const repeatState = {
+        button,
+        delayTimer: null,
+        intervalTimer: null,
+      };
+      repeatState.delayTimer = setTimeout(() => {
+        if (activeRepeat !== repeatState) return;
+        repeatState.intervalTimer = setInterval(() => {
+          if (activeRepeat !== repeatState || inFlight || button.disabled) return;
+          inFlight = true;
+          void sendKey(key).then((ok) => {
+            if (!ok) stopRepeat();
+          }).finally(() => {
+            inFlight = false;
+          });
+        }, REPEAT_INTERVAL_MS);
+      }, HOLD_DELAY_MS);
+      activeRepeat = repeatState;
+    });
+
+    button.addEventListener('pointerup', stopRepeat);
+    button.addEventListener('pointercancel', stopRepeat);
+    button.addEventListener('lostpointercapture', stopRepeat);
+  } else {
+    button.addEventListener('click', () => {
+      if (button.disabled) return;
+      void sendKey(key);
+    });
+  }
+}
+
+window.addEventListener('blur', stopRepeat);
 
 function closeKeyboard() {
   keyboardText.value = '';
@@ -130,18 +271,21 @@ function closeKeyboard() {
 }
 
 keyboardButton.addEventListener('click', () => {
+  if (keyboardButton.disabled) return;
   keyboardText.value = '';
   keyboardOverlay.hidden = false;
   setTimeout(() => keyboardText.focus(), 50);
 });
 
 keyboardCancel.addEventListener('click', closeKeyboard);
+
 keyboardReveal.addEventListener('click', () => {
   const revealing = keyboardText.type === 'password';
   keyboardText.type = revealing ? 'text' : 'password';
   keyboardReveal.textContent = revealing ? 'Hide' : 'Show';
   keyboardText.focus();
 });
+
 keyboardOverlay.addEventListener('click', (event) => {
   if (event.target === keyboardOverlay) closeKeyboard();
 });
@@ -165,5 +309,21 @@ keyboardForm.addEventListener('submit', async (event) => {
   }
 });
 
-void refresh();
-setInterval(refresh, 1500);
+document.addEventListener('keydown', (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (!keyboardOverlay.hidden || !scrim.hidden) return;
+  const tag = event.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+  const mapped = SHORTCUT_MAP[event.key];
+  if (!mapped) return;
+  event.preventDefault();
+  const button = keys.find((el) => el.dataset.key === mapped);
+  if (button) {
+    button.classList.add('pressed');
+    setTimeout(() => button.classList.remove('pressed'), 120);
+  }
+  void sendKey(mapped);
+});
+
+connectEvents();

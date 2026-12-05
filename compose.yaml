@@ -1,5 +1,6 @@
 services:
   pocket-remote:
+    image: pocket-remote
     build:
       context: .
     container_name: pocket-remote

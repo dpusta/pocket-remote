@@ -4,57 +4,61 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#171816" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Pocket Remote</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.json" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <main>
-      <header>
-        <div class="brand">POCKET REMOTE</div>
-        <div class="status" id="status"><span class="dot"></span><span id="statusText">Looking for TV</span></div>
-      </header>
-
       <section class="remote" aria-label="Chromecast remote control">
-        <div class="top-row">
-          <button class="key key-small power" data-key="power" aria-label="Power">
-            <svg viewBox="0 0 24 24"><path d="M12 2v9M6.2 5.8a8 8 0 1 0 11.6 0" /></svg>
-          </button>
-          <button class="key key-small" data-key="home" aria-label="Home">
-            <svg viewBox="0 0 24 24"><path d="m4 10 8-7 8 7v10h-6v-6h-4v6H4Z" /></svg>
-          </button>
-          <button class="key key-small keyboard-key" id="keyboardButton" aria-label="Keyboard">
-            <svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM6 9h.01M9 9h.01M12 9h.01M15 9h.01M18 9h.01M6 12h.01M9 12h.01M12 12h.01M15 12h.01M18 12h.01M7 15h10" /></svg>
-          </button>
-          <button class="key key-small" data-key="back" aria-label="Back">
-            <svg viewBox="0 0 24 24"><path d="m9 7-5 5 5 5M5 12h8a6 6 0 0 1 6 6" /></svg>
-          </button>
-          <button class="key key-small" data-key="mute" aria-label="Mute">
-            <svg viewBox="0 0 24 24"><path d="M11 6 7 10H3v4h4l4 4ZM16 9l5 6M21 9l-5 6" /></svg>
-          </button>
-        </div>
+        <button class="power" data-key="power" aria-label="Power">
+          <svg viewBox="0 0 24 24"><path d="M12 2v9M6.2 5.8a8 8 0 1 0 11.6 0" /></svg>
+        </button>
+        <button id="keyboardButton" aria-label="Keyboard">
+          <svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM6 9h.01M9 9h.01M12 9h.01M15 9h.01M18 9h.01M6 12h.01M9 12h.01M12 12h.01M15 12h.01M18 12h.01M7 15h10" /></svg>
+        </button>
+        <button data-key="home" aria-label="Home">
+          <svg viewBox="0 0 24 24"><path d="m4 10 8-7 8 7v10h-6v-6h-4v6H4Z" /></svg>
+        </button>
 
-        <div class="dpad" aria-label="Directional pad">
-          <button data-key="up" class="dpad-key up" aria-label="Up"><svg viewBox="0 0 24 24"><path d="m7 14 5-5 5 5" /></svg></button>
-          <button data-key="left" class="dpad-key left" aria-label="Left"><svg viewBox="0 0 24 24"><path d="m14 7-5 5 5 5" /></svg></button>
-          <button data-key="enter" class="select" aria-label="Select"><span>OK</span></button>
-          <button data-key="right" class="dpad-key right" aria-label="Right"><svg viewBox="0 0 24 24"><path d="m10 7 5 5-5 5" /></svg></button>
-          <button data-key="down" class="dpad-key down" aria-label="Down"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" /></svg></button>
-        </div>
+        <button data-key="back" aria-label="Back">
+          <svg viewBox="0 0 24 24"><path d="m9 7-5 5 5 5M5 12h8a6 6 0 0 1 6 6" /></svg>
+        </button>
+        <button data-key="up" data-repeat="true" aria-label="Up">
+          <svg viewBox="0 0 24 24"><path d="m7 14 5-5 5 5" /></svg>
+        </button>
+        <button data-key="mute" aria-label="Mute">
+          <svg viewBox="0 0 24 24"><path d="M11 6 7 10H3v4h4l4 4ZM16 9l5 6M21 9l-5 6" /></svg>
+        </button>
 
-        <div class="volume" aria-label="Volume">
-          <button data-key="volume_up" aria-label="Volume up"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></button>
-          <span class="volume-label">VOL</span>
-          <button data-key="volume_down" aria-label="Volume down"><svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg></button>
-        </div>
+        <button data-key="left" data-repeat="true" aria-label="Left">
+          <svg viewBox="0 0 24 24"><path d="m14 7-5 5 5 5" /></svg>
+        </button>
+        <button class="select" data-key="enter" aria-label="Select"><span>OK</span></button>
+        <button data-key="right" data-repeat="true" aria-label="Right">
+          <svg viewBox="0 0 24 24"><path d="m10 7 5 5-5 5" /></svg>
+        </button>
+
+        <button data-key="volume_down" data-repeat="true" aria-label="Volume down">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
+        </button>
+        <button data-key="down" data-repeat="true" aria-label="Down">
+          <svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" /></svg>
+        </button>
+        <button data-key="volume_up" data-repeat="true" aria-label="Volume up">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
       </section>
     </main>
 
     <div class="scrim" id="scrim" hidden>
       <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
         <div class="handle"></div>
-        <p class="eyebrow">SETUP</p>
+        <p class="eyebrow" id="sheetEyebrow">SETUP</p>
         <h1 id="sheetTitle">Finding your TV</h1>
         <p id="sheetBody">Keep this device on the same Wi-Fi network as your Chromecast.</p>
         <form id="codeForm" hidden>
