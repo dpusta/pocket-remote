@@ -217,7 +217,7 @@ button:disabled { opacity: .4; }
 .keyboard-panel input {
   width: 100%;
   height: 64px;
-  padding: 0 78px 0 18px;
+  padding: 0 18px;
   border: 2px solid #cbc9c0;
   border-radius: 16px;
   outline: 0;
@@ -229,19 +229,6 @@ button:disabled { opacity: .4; }
 }
 
 .keyboard-panel input:focus { border-color: #7d9161; }
-
-.password-input { position: relative; }
-
-.password-input > button {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  height: 50px;
-  padding: 0 16px;
-  border-radius: 12px;
-  background: #deddd5;
-  font-weight: 750;
-}
 
 .keyboard-actions {
   display: grid;

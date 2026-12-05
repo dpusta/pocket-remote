@@ -482,7 +482,7 @@ const httpApp = createHttpServer({
         return { status: 400, body: { error: 'Unknown key direction.' } };
       }
       if (textSending && (requestedKey === 'enter' || requestedKey === 'keyboard_enter')) {
-        return { status: 409, body: { error: 'Wait for the password to finish transferring.' } };
+        return { status: 409, body: { error: 'Wait for the text to finish transferring.' } };
       }
       const key = requestedKey === 'enter' && Date.now() - lastImeTextAt < 3_000
         ? 'keyboard_enter'
