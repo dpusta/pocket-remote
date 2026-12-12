@@ -38,7 +38,7 @@ docker compose logs -f
 
 Open `http://<linux-host-ip>:3000`. Pairing credentials persist in the `pocket-remote-data` named volume.
 
-While disconnected, Pocket Remote refreshes mDNS discovery every 30 seconds so DHCP address changes are picked up. If a previously working connection still cannot recover for two minutes, the process exits and Compose's `restart: unless-stopped` starts it with completely fresh network state. It only does this once per outage, so a powered-off Chromecast does not cause a restart loop.
+The last address that worked is saved with the pairing, so after a restart Pocket Remote retries the TV straight away instead of waiting for it to answer mDNS (a sleeping TV often doesn't). While disconnected, or before any TV has been found, it keeps refreshing mDNS discovery so DHCP address changes are picked up. If a previously working connection still cannot recover for two minutes, the process exits and Compose's `restart: unless-stopped` starts it with completely fresh network state. It only does this once per outage, so a powered-off Chromecast does not cause a restart loop.
 
 To update or restart:
 

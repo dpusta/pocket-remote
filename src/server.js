@@ -332,7 +332,13 @@ async function connect(host, pairing, force = false) {
       consecutiveHandshakeResets = 0;
       resetBackoff();
       lastRemoteActivity = Date.now();
-      credentials = { cert: currentRemote.getCertificate() };
+      console.info(`Connected to Chromecast at ${host}`);
+      // Remember the address too: after a restart the TV may be asleep and
+      // silent on mDNS, and without a host we would have nothing to retry.
+      credentials = {
+        cert: currentRemote.getCertificate(),
+        device: { name: state.device?.name || 'Google TV', host },
+      };
       updateState({ phase: 'connected', error: null });
       try {
         await saveCredentials();
@@ -386,6 +392,7 @@ async function connect(host, pairing, force = false) {
         if (credentials) {
           retryBackoffIndex = Math.min(retryBackoffIndex + 1, RETRY_BACKOFF_MS.length - 1);
         }
+        console.info(`Chromecast connection to ${host} timed out`);
         updateState({
           phase: credentials ? 'found' : 'error',
           error: 'The Chromecast did not respond. Check that it is awake and on the same network.',
@@ -411,6 +418,7 @@ async function connect(host, pairing, force = false) {
         clearTimeout(connectTimer);
         connectingHost = null;
         teardownRemote();
+        console.info(`Chromecast connection to ${host} failed: ${error?.code || error?.message || error}`);
         if (credentials && !pairing) {
           if (error?.code !== 'ECONNRESET') consecutiveHandshakeResets = 0;
           retryBackoffIndex = Math.min(retryBackoffIndex + 1, RETRY_BACKOFF_MS.length - 1);
@@ -558,9 +566,12 @@ const httpApp = createHttpServer({
     },
 
     async reconnect() {
-      if (!state.device) return { status: 409, body: { error: 'No Chromecast found.' } };
       resetBackoff();
       consecutiveHandshakeResets = 0;
+      if (!state.device) {
+        refreshDiscovery();
+        return { status: 202, body: publicState() };
+      }
       connectingHost = null;
       await connect(state.device.host, !credentials, true);
       return { status: 202, body: publicState() };
@@ -578,6 +589,10 @@ if (process.env.CHROMECAST_HOST) {
     addresses: [process.env.CHROMECAST_HOST],
   });
 } else {
+  if (credentials?.cert && credentials.device?.host) {
+    // Start from the last address that worked; mDNS still corrects it if DHCP moved the TV.
+    discover({ name: credentials.device.name, addresses: [credentials.device.host] });
+  }
   bonjour = new Bonjour();
   bonjour.server.mdns.on('error', (error) => {
     console.error('mDNS discovery error:', error.message);
@@ -596,9 +611,7 @@ httpApp.server.listen(port, '0.0.0.0', () => {
 });
 
 const watchdog = setInterval(() => {
-  if (!credentials || !state.device) return;
-
-  if (state.phase === 'connected' && remote) {
+  if (credentials && state.device && state.phase === 'connected' && remote) {
     const stale = lastRemoteActivity > 0 && Date.now() - lastRemoteActivity > STALE_CONNECTION_MS;
     if (!remote.isWritable() || stale) {
       scheduleReconnect(stale ? 'remote stopped sending keepalive messages' : 'remote socket unavailable', 1_000);
@@ -614,6 +627,9 @@ const watchdog = setInterval(() => {
   ) {
     refreshDiscovery();
   }
+
+  // Discovery above must keep running while no TV is known yet.
+  if (!credentials || !state.device) return;
 
   if (
     SELF_HEAL_RESTART_MS > 0
