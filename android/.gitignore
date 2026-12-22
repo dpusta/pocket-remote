@@ -1,0 +1,4 @@
+.gradle/
+.runtime/
+local.properties
+**/build/

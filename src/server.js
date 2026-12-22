@@ -9,9 +9,10 @@ import { AndroidTvClient } from './remote-client.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
-const dataDir = path.join(root, 'data');
+const dataDir = process.env.POCKET_REMOTE_DATA_DIR || path.join(root, 'data');
 const credentialsFile = path.join(dataDir, 'remote.json');
 const port = Number(process.env.PORT || 3000);
+const bindHost = process.env.BIND_HOST || '0.0.0.0';
 
 const DIRECTION_MAP = Object.freeze({
   short: RemoteDirection.SHORT,
@@ -606,8 +607,8 @@ if (process.env.CHROMECAST_HOST) {
   startDiscoveryBrowsers();
 }
 
-httpApp.server.listen(port, '0.0.0.0', () => {
-  console.log(`Pocket Remote listening on http://0.0.0.0:${port}`);
+httpApp.server.listen(port, bindHost, () => {
+  console.log(`Pocket Remote listening on http://${bindHost}:${httpApp.server.address().port}`);
 });
 
 const watchdog = setInterval(() => {

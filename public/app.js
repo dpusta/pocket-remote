@@ -94,7 +94,9 @@ function render(state) {
 
   if (state.phase === 'searching') {
     sheetTitle.textContent = 'Finding your TV';
-    sheetBody.textContent = 'Keep this phone and the server on the same network as your Chromecast.';
+    sheetBody.textContent = location.hostname === '127.0.0.1' || location.hostname === 'localhost'
+      ? 'Keep this device on the same Wi-Fi network as your Chromecast.'
+      : 'Keep this phone and the server on the same network as your Chromecast.';
   } else if (state.phase === 'found') {
     sheetTitle.textContent = state.paired ? 'Reconnect to your TV' : `Pair with ${state.device?.name || 'your TV'}`;
     sheetBody.textContent = state.paired

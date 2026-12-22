@@ -19,9 +19,16 @@ To type on the TV, focus its text field first, tap the keyboard button in the re
 
 Protocol debug logging is disabled by default because Android TV may echo text fields in plaintext. `DEBUG_REMOTE=1` enables sanitized protocol logs with text values redacted.
 
+## Android app
+
+The standalone Android APK packages the existing Node.js server and web UI.
+It connects to the TV directly over Wi-Fi. See [the Android build instructions](android/README.md).
+
 ## Configuration
 
 - `PORT`: HTTP port, default `3000`
+- `BIND_HOST`: HTTP listen address, default `0.0.0.0`
+- `POCKET_REMOTE_DATA_DIR`: pairing credential directory, default `data/`
 - `CHROMECAST_HOST`: optional fixed Chromecast IP, bypassing mDNS discovery
 - `CHROMECAST_NAME`: optional display name used with `CHROMECAST_HOST`
 - `SELF_HEAL_RESTART_MS`: restart under Docker/systemd after this long without recovering a previously working connection; default `120000`, or `0` to disable

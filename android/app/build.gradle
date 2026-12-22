@@ -1,0 +1,71 @@
+plugins {
+    id 'com.android.application'
+}
+
+def repositoryDir = rootProject.projectDir.parentFile
+def runtimeDir = layout.buildDirectory.dir('generated/nodeRuntime')
+def backendDir = layout.buildDirectory.dir('generated/backendAssets')
+
+android {
+    namespace 'com.pocketremote.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.pocketremote.app'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+            universalApk false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            jniLibs.srcDir(runtimeDir.map { it.dir('jniLibs') })
+            assets.srcDir(runtimeDir.map { it.dir('assets') })
+            assets.srcDir(backendDir)
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += ['**/libnode.so', '**/libc++_shared.so', '**/libjnidispatch.so']
+        }
+    }
+}
+
+dependencies {
+    implementation 'net.java.dev.jna:jna:5.19.1@aar'
+}
+
+def prepareRuntime = tasks.register('prepareNodeRuntime', Exec) {
+    inputs.files(rootProject.file('prepare-runtime.sh'), rootProject.file('fetch-libcxx.py'))
+    outputs.dir(runtimeDir)
+    commandLine 'bash', rootProject.file('prepare-runtime.sh'), runtimeDir.get().asFile
+}
+
+def bundleBackend = tasks.register('bundleBackend', Exec) {
+    inputs.file(rootProject.file('bundle-backend.sh'))
+    inputs.files(fileTree(new File(repositoryDir, 'src')), fileTree(new File(repositoryDir, 'public')))
+    inputs.files(new File(repositoryDir, 'package.json'), new File(repositoryDir, 'package-lock.json'))
+    outputs.file(backendDir.map { it.file('backend.zip') })
+    commandLine 'bash', rootProject.file('bundle-backend.sh'), backendDir.get().asFile
+}
+
+tasks.named('preBuild') {
+    dependsOn prepareRuntime, bundleBackend
+}
