@@ -148,7 +148,6 @@ export class AndroidTvClient extends EventEmitter {
   #runPairing() {
     return new Promise((resolve, reject) => {
       let settled = false;
-      let paired = false;
       let lastError = null;
 
       const finish = (err, ok) => {
@@ -192,8 +191,10 @@ export class AndroidTvClient extends EventEmitter {
         } else if (message.pairingConfigurationAck) {
           this.emit('secret');
         } else if (message.pairingSecretAck) {
-          paired = true;
-          socket.end();
+          // The acknowledgement completes pairing. Some TVs leave the TLS
+          // connection open until the client disconnects.
+          finish(null, true);
+          socket.destroy();
         }
       }, {
         onError: (error) => socket.destroy(error),
@@ -214,7 +215,6 @@ export class AndroidTvClient extends EventEmitter {
       socket.on('close', () => {
         if (this.pairingSocket === socket) this.pairingSocket = null;
         if (this.destroyed) return finish(null, false);
-        if (paired) return finish(null, true);
         if (lastError) return finish(lastError);
         return finish(null, false);
       });

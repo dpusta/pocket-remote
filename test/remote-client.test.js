@@ -29,7 +29,7 @@ function pairingReply(fieldNumber, inner = Buffer.alloc(0)) {
   ]));
 }
 
-test('completes full pairing + remote handshake, ping-pong, keys, and large coalesced IME frames', async () => {
+test('completes pairing when the TV leaves its pairing socket open, then handles remote frames', { timeout: 5000 }, async (t) => {
   const tvCert = generateClientCertificate({ commonName: 'Mock Den TV' });
   const codeSuffix = 'A1B2';
   let pairingCodeToEnter = null;
@@ -39,12 +39,16 @@ test('completes full pairing + remote handshake, ping-pong, keys, and large coal
   const receivedKeys = [];
   const receivedImeTexts = [];
 
+  const pairingSockets = new Set();
   const pairingServer = tls.createServer({
+    allowHalfOpen: true,
     key: tvCert.key,
     cert: tvCert.cert,
     requestCert: true,
     rejectUnauthorized: false,
   }, (socket) => {
+    pairingSockets.add(socket);
+    socket.on('close', () => pairingSockets.delete(socket));
     const decoder = createFrameDecoder((frame) => {
       const msg = decodePairingMessage(frame);
       assert.equal(msg.protocolVersion, 2);
@@ -81,12 +85,15 @@ test('completes full pairing + remote handshake, ping-pong, keys, and large coal
     socket.on('data', (chunk) => decoder.push(chunk));
   });
 
+  const remoteSockets = new Set();
   const remoteServer = tls.createServer({
     key: tvCert.key,
     cert: tvCert.cert,
     requestCert: true,
     rejectUnauthorized: false,
   }, (socket) => {
+    remoteSockets.add(socket);
+    socket.on('close', () => remoteSockets.delete(socket));
     const decoder = createFrameDecoder((frame) => {
       const msg = decodeRemoteMessage(frame);
       if (msg.remoteConfigure) {
@@ -129,6 +136,13 @@ test('completes full pairing + remote handshake, ping-pong, keys, and large coal
     postPairingDelayMs: 10,
   });
 
+  t.after(() => {
+    client.destroy();
+    for (const socket of [...pairingSockets, ...remoteSockets]) socket.destroy();
+    pairingServer.close();
+    remoteServer.close();
+  });
+
   let poweredState = null;
   let lastIme = null;
   const readyPromise = new Promise((resolve) => client.once('ready', resolve));
@@ -160,7 +174,4 @@ test('completes full pairing + remote handshake, ping-pong, keys, and large coal
   assert.deepEqual(receivedKeys, [{ keyCode: RemoteKeyCode.KEYCODE_DPAD_DOWN, direction: RemoteDirection.SHORT }]);
   assert.deepEqual(receivedImeTexts, ['secret-pass']);
 
-  client.destroy();
-  pairingServer.close();
-  remoteServer.close();
 });
