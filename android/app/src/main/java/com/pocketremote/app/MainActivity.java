@@ -18,6 +18,9 @@ public final class MainActivity extends Activity {
     private WifiManager.MulticastLock multicastLock;
     private WebView webView;
     private TextView startupMessage;
+    private TvDiscovery discovery;
+    private boolean started;
+    private int backendPort;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -46,16 +49,30 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        started = true;
         WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         if (wifi != null) {
             multicastLock = wifi.createMulticastLock("pocket-remote-discovery");
             multicastLock.setReferenceCounted(false);
             multicastLock.acquire();
         }
+        startDiscovery();
+    }
+
+    private void startDiscovery() {
+        if (started && backendPort != 0 && discovery == null) {
+            discovery = new TvDiscovery(this, backendPort);
+            discovery.start();
+        }
     }
 
     @Override
     protected void onStop() {
+        started = false;
+        if (discovery != null) {
+            discovery.stop();
+            discovery = null;
+        }
         if (multicastLock != null) {
             multicastLock.release();
             multicastLock = null;
@@ -80,6 +97,8 @@ public final class MainActivity extends Activity {
     }
 
     private void showRemote(int port) {
+        backendPort = port;
+        startDiscovery();
         webView = new WebView(this);
         webView.setBackgroundColor(Color.rgb(232, 231, 223));
         WebSettings settings = webView.getSettings();

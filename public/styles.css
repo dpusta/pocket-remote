@@ -103,6 +103,8 @@ button:disabled { opacity: .4; }
   right: 12px;
   bottom: max(12px, env(safe-area-inset-bottom));
   max-width: 410px;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
   margin: auto;
   padding: 12px 24px 24px;
   border-radius: 28px;
@@ -173,6 +175,36 @@ button:disabled { opacity: .4; }
 #pairCode:focus {
   border-color: #8da06f;
   box-shadow: 0 0 0 3px rgba(141, 160, 111, .16);
+}
+
+#manualDevice {
+  margin-top: 16px;
+  color: #56584f;
+  font-size: 14px;
+}
+
+#manualDevice summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+#deviceForm {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+#deviceHost {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #d2d1ca;
+  border-radius: 12px;
+  background: #fff;
+  color: #272822;
+  padding: 10px 12px;
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .toast {

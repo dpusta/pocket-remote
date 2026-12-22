@@ -51,6 +51,7 @@ final class NodeRuntime {
                 }
 
                 Os.setenv("BIND_HOST", "127.0.0.1", true);
+                Os.setenv("POCKET_REMOTE_ANDROID", "1", true);
                 Os.setenv("PORT", Integer.toString(port), true);
                 Os.setenv("POCKET_REMOTE_DATA_DIR", data.getAbsolutePath(), true);
                 Os.setenv("SELF_HEAL_RESTART_MS", "0", true);

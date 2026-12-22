@@ -41,7 +41,9 @@ adb install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
 ```
 
 Open Pocket Remote on a phone connected to the same Wi-Fi network as your TV
-and follow the pairing instructions.
+and follow the pairing instructions. Android's system Network Service Discovery
+finds the TV automatically. If discovery cannot find it, choose **Enter TV IP
+address** and use the IPv4 address shown in the TV's network settings.
 
 The embedded Node.js runtime is sourced from the
 [Node.js Mobile 24.22.1-0 release](https://github.com/fogtape/nodejs-mobile/releases/tag/v24.22.1-0).

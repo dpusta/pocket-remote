@@ -170,6 +170,13 @@ export function createHttpServer({
         return;
       }
 
+      if (method === 'POST' && pathname === '/api/device' && handlers.device) {
+        const body = await readJsonBody(request);
+        const result = await handlers.device(body);
+        sendJson(response, result.status, result.body);
+        return;
+      }
+
       if (method === 'POST' && pathname === '/api/pair') {
         const result = await handlers.pair();
         sendJson(response, result.status, result.body);

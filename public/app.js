@@ -5,6 +5,9 @@ const sheetBody = document.querySelector('#sheetBody');
 const actionButton = document.querySelector('#actionButton');
 const codeForm = document.querySelector('#codeForm');
 const pairCode = document.querySelector('#pairCode');
+const manualDevice = document.querySelector('#manualDevice');
+const deviceForm = document.querySelector('#deviceForm');
+const deviceHost = document.querySelector('#deviceHost');
 const toast = document.querySelector('#toast');
 const keys = [...document.querySelectorAll('[data-key]')];
 const keyboardButton = document.querySelector('#keyboardButton');
@@ -70,6 +73,7 @@ function renderOffline() {
   scrim.hidden = false;
   actionButton.hidden = true;
   codeForm.hidden = true;
+  manualDevice.hidden = true;
   sheetEyebrow.textContent = 'OFFLINE';
   sheetTitle.textContent = 'Server unreachable';
   sheetBody.textContent = 'Reconnecting to Pocket Remote…';
@@ -77,7 +81,7 @@ function renderOffline() {
 
 function render(state) {
   serverOffline = false;
-  const signature = JSON.stringify([state.phase, state.device?.name, state.error, state.paired]);
+  const signature = JSON.stringify([state.phase, state.device, state.error, state.paired, state.manualDiscovery]);
   currentState = state;
   if (signature === lastRenderedSignature) return;
   lastRenderedSignature = signature;
@@ -90,6 +94,7 @@ function render(state) {
   scrim.hidden = connected;
   actionButton.hidden = true;
   codeForm.hidden = state.phase !== 'code';
+  manualDevice.hidden = !state.manualDiscovery || !['searching', 'found', 'error'].includes(state.phase);
   sheetEyebrow.textContent = state.device?.name ? state.device.name.toUpperCase() : 'SETUP';
 
   if (state.phase === 'searching') {
@@ -188,12 +193,30 @@ async function sendKey(key) {
 actionButton.addEventListener('click', async () => {
   actionButton.disabled = true;
   try {
-    const endpoint = currentState?.paired ? '/api/reconnect' : '/api/pair';
+    const endpoint = currentState?.paired || !currentState?.device ? '/api/reconnect' : '/api/pair';
     render(await api(endpoint, { method: 'POST', body: '{}' }));
   } catch (error) {
     showToast(error.message);
   } finally {
     actionButton.disabled = false;
+  }
+});
+
+deviceForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const submit = deviceForm.querySelector('button');
+  submit.disabled = true;
+  try {
+    render(await api('/api/device', {
+      method: 'POST',
+      body: JSON.stringify({ host: deviceHost.value, manual: true }),
+    }));
+    manualDevice.open = false;
+    deviceHost.blur();
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    submit.disabled = false;
   }
 });
 

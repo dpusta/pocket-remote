@@ -1,6 +1,7 @@
 import { Bonjour } from 'bonjour-service';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { isIPv4 } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { createHttpServer } from './http-server.js';
 import { KEY_MAP, RemoteDirection } from './keys.js';
@@ -13,6 +14,7 @@ const dataDir = process.env.POCKET_REMOTE_DATA_DIR || path.join(root, 'data');
 const credentialsFile = path.join(dataDir, 'remote.json');
 const port = Number(process.env.PORT || 3000);
 const bindHost = process.env.BIND_HOST || '0.0.0.0';
+const nativeDiscovery = process.env.POCKET_REMOTE_ANDROID === '1' && bindHost === '127.0.0.1';
 
 const DIRECTION_MAP = Object.freeze({
   short: RemoteDirection.SHORT,
@@ -62,11 +64,13 @@ let imeWaiters = new Set();
 let lastImeTextAt = 0;
 let imeTypingSessionUntil = 0;
 let broadcastState = () => {};
+let manualHost = null;
 
 function publicState() {
   return {
     ...state,
     paired: Boolean(credentials?.cert?.key && credentials?.cert?.cert),
+    ...(nativeDiscovery && { manualDiscovery: true }),
   };
 }
 
@@ -441,6 +445,47 @@ const httpApp = createHttpServer({
   publicDir: path.join(root, 'public'),
   getState: publicState,
   handlers: {
+    async device(body) {
+      if (!nativeDiscovery) return { status: 404, body: { error: 'Not found.' } };
+      const host = typeof body?.host === 'string' ? body.host.trim() : '';
+      if (!isIPv4(host)) {
+        return { status: 400, body: { error: 'Enter the TV’s IPv4 address, for example 192.168.1.50.' } };
+      }
+
+      const manual = body?.manual === true;
+      const name = typeof body?.name === 'string' && body.name.trim()
+        ? body.name.trim().slice(0, 128)
+        : 'Google TV';
+      if (manual) {
+        manualHost = host;
+        clearTimeout(connectTimer);
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        connectingHost = null;
+        consecutiveHandshakeResets = 0;
+        teardownRemote();
+        resetBackoff();
+        // An explicit choice replaces any incomplete automatic connection.
+        state.phase = 'searching';
+      } else {
+        const current = state.device;
+        // Ignore repeated announcements and avoid switching devices during pairing
+        // or a healthy connection. Allow the same TV to be rediscovered at a new IP.
+        if (
+          (manualHost && host !== manualHost)
+          || current?.host === host
+          || connectingHost
+          || state.phase === 'connected'
+          || (current && current.name !== name && (credentials || state.phase !== 'error'))
+        ) {
+          return { status: 202, body: publicState() };
+        }
+      }
+
+      discover({ name, addresses: [host] });
+      return { status: 202, body: publicState() };
+    },
+
     async pair() {
       if (!state.device) return { status: 409, body: { error: 'No Chromecast found.' } };
       resetBackoff();
@@ -594,17 +639,20 @@ if (process.env.CHROMECAST_HOST) {
     // Start from the last address that worked; mDNS still corrects it if DHCP moved the TV.
     discover({ name: credentials.device.name, addresses: [credentials.device.host] });
   }
-  bonjour = new Bonjour();
-  bonjour.server.mdns.on('error', (error) => {
-    console.error('mDNS discovery error:', error.message);
-    if (!state.device) {
-      updateState({
-        phase: 'error',
-        error: 'Network discovery is unavailable. Run the server with access to mDNS/UDP 5353.',
-      });
-    }
-  });
-  startDiscoveryBrowsers();
+  // Android supplies discoveries through its platform NSD service.
+  if (!nativeDiscovery) {
+    bonjour = new Bonjour();
+    bonjour.server.mdns.on('error', (error) => {
+      console.error('mDNS discovery error:', error.message);
+      if (!state.device) {
+        updateState({
+          phase: 'error',
+          error: 'Network discovery is unavailable. Run the server with access to mDNS/UDP 5353.',
+        });
+      }
+    });
+    startDiscoveryBrowsers();
+  }
 }
 
 httpApp.server.listen(port, bindHost, () => {
@@ -621,7 +669,8 @@ const watchdog = setInterval(() => {
   }
 
   if (
-    !process.env.CHROMECAST_HOST
+    bonjour
+    && !process.env.CHROMECAST_HOST
     && Date.now() - lastDiscoveryRefresh >= currentDiscoveryInterval()
     && state.phase !== 'code'
     && state.phase !== 'pairing'

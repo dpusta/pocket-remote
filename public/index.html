@@ -66,6 +66,14 @@
           <button type="submit" class="primary">Connect</button>
         </form>
         <button id="actionButton" class="primary" hidden>Pair this TV</button>
+        <details id="manualDevice" hidden>
+          <summary>Enter TV IP address</summary>
+          <form id="deviceForm">
+            <label for="deviceHost">Find the IP address in your TV’s network settings.</label>
+            <input id="deviceHost" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="15" placeholder="192.168.1.50" aria-label="TV IP address" required />
+            <button type="submit" class="primary">Use address</button>
+          </form>
+        </details>
       </section>
     </div>
 
